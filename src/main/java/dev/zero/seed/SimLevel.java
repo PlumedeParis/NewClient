@@ -55,12 +55,13 @@ import java.util.function.Predicate;
  * against it exactly like during real world generation, but only these copies are modified.
  * Nothing here touches the real client world or the network.
  */
-final class SimLevel implements WorldGenLevel {
+final class SimLevel implements WorldGenLevel, SeedSandbox {
 	private final long seed;
 	private final int centerX, centerZ, minY, height;
 	private final ChunkAccess[] chunks; // 3x3, index (dx+1) + (dz+1)*3
 	private final BiomeManager biomeManager;
 	private final int[] surface; // per column of the 48x48 area: estimated ocean-floor height, or MIN for unknown
+	private boolean proto; // spawner prediction: real block entities, real heightmaps (see SpawnerWorld)
 
 	SimLevel(long seed, int centerX, int centerZ, int minY, int height, ChunkAccess[] chunks, BiomeManager biomeManager, int[] surface) {
 		this.seed = seed;
@@ -71,6 +72,12 @@ final class SimLevel implements WorldGenLevel {
 		this.chunks = chunks;
 		this.biomeManager = biomeManager;
 		this.surface = surface;
+	}
+
+	/** Block entities (spawners, chests) exist like during real generation, so vanilla's random numbers are used up the same way. */
+	SimLevel proto() {
+		this.proto = true;
+		return this;
 	}
 
 	@Nullable ChunkAccess chunk(int cx, int cz) {
@@ -124,11 +131,16 @@ final class SimLevel implements WorldGenLevel {
 		if (!ensureCanWrite(pos) || isOutsideBuildHeight(pos)) return false;
 		ChunkAccess c = chunk(pos.getX() >> 4, pos.getZ() >> 4);
 		c.getSection(c.getSectionIndex(pos.getY())).setBlockState(pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15, state, false);
+		if (proto) c.removeBlockEntity(pos); // recreated for the new block when asked for
 		return true;
 	}
 
 	@Override
 	public int getHeight(Heightmap.Types type, int x, int z) {
+		if (proto) {
+			ChunkAccess c = chunk(x >> 4, z >> 4);
+			return c == null ? minY + height : c.getHeight(type, x & 15, z & 15) + 1;
+		}
 		int ax = x - ((centerX - 1) << 4), az = z - ((centerZ - 1) << 4);
 		if (ax < 0 || az < 0 || ax >= 48 || az >= 48) return minY + height;
 		int h = surface[ax + az * 48];
@@ -173,8 +185,26 @@ final class SimLevel implements WorldGenLevel {
 	@Override public RegistryAccess registryAccess() { throw unsupported(); }
 	@Override public FeatureFlagSet enabledFeatures() { throw unsupported(); }
 	@Override public EnvironmentAttributeReader environmentAttributes() { throw unsupported(); }
-	@Override public @Nullable BlockEntity getBlockEntity(BlockPos pos) { return null; }
-	@Override public <T extends BlockEntity> Optional<T> getBlockEntity(BlockPos pos, BlockEntityType<T> type) { return Optional.empty(); }
+	@Override
+	public @Nullable BlockEntity getBlockEntity(BlockPos pos) {
+		if (!proto) return null;
+		ChunkAccess c = chunk(pos.getX() >> 4, pos.getZ() >> 4);
+		if (c == null || isOutsideBuildHeight(pos)) return null;
+		BlockEntity be = c.getBlockEntity(pos);
+		if (be != null) return be;
+		BlockState state = getBlockState(pos);
+		if (!state.hasBlockEntity() || !(state.getBlock() instanceof net.minecraft.world.level.block.EntityBlock eb)) return null;
+		be = eb.newBlockEntity(pos, state);
+		if (be != null) c.setBlockEntity(be);
+		return be;
+	}
+
+	@SuppressWarnings("unchecked")
+	@Override
+	public <T extends BlockEntity> Optional<T> getBlockEntity(BlockPos pos, BlockEntityType<T> type) {
+		BlockEntity be = getBlockEntity(pos);
+		return be != null && be.getType() == type ? Optional.of((T) be) : Optional.empty();
+	}
 	@Override public WorldBorder getWorldBorder() { throw unsupported(); }
 	@Override public @Nullable BlockGetter getChunkForCollisions(int x, int z) { return null; }
 	@Override public List<VoxelShape> getEntityCollisions(@Nullable Entity entity, AABB box) { return List.of(); }

@@ -126,6 +126,9 @@ public class SeedOreFinder extends Module {
 		return s;
 	}
 
+	/** The seed typed in this module's box (other seed-based modules share it), or null. */
+	public Long seedValue() { return parseSeed(seed.get()); }
+
 	public static Long parseSeed(String text) {
 		text = text.trim();
 		if (text.isEmpty()) return null;

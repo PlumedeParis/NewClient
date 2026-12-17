@@ -1,3 +1,10 @@
+## 2.5.0
+- **SpawnerSeedFinder** (World): finds dungeon and mineshaft spawners from the seed, also in chunks you have never loaded. Type the seed in SeedOreFinder; it is shared
+- Dungeons: zombie, skeleton and spider spawners at the exact block. Mineshafts: cave spider spawners (the corridor is exact, the block can be off by one)
+- Tested against real generated worlds: 31 of 31 dungeons found at the right block with the right mob
+- Seed check on the HUD ("Seed fits this world" / "Wrong seed") and a version warning for servers that are not 1.21.x
+- Spawners in chunks you have loaded show as "confirmed"
+
 ## 2.4.1
 - The updater never installs anything: it shows "ZERØ x.y.z is available" with what's new, and **Go see** opens the GitHub page, **Skip** closes it for now, **Don't show again** hides that version only (the next version asks again)
 

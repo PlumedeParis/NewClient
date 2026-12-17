@@ -43,6 +43,7 @@ public final class ModuleManager {
 	public static dev.zero.modules.SafeMiner safeMiner;
 	public static dev.zero.modules.Fullbright fullbright;
 	public static dev.zero.modules.DonutHunter donutHunter;
+	public static dev.zero.modules.SpawnerSeedFinder spawnerSeedFinder;
 
 	private ModuleManager() {}
 
@@ -60,6 +61,7 @@ public final class ModuleManager {
 		MODULES.add(susChunk = new SusChunk());
 		MODULES.add(seedOreFinder = new SeedOreFinder());
 		MODULES.add(safeMiner = new dev.zero.modules.SafeMiner());
+		MODULES.add(spawnerSeedFinder = new dev.zero.modules.SpawnerSeedFinder());
 		MODULES.add(amethystFinder = new AmethystFinder());
 		MODULES.add(growthFinder = new GrowthFinder());
 		MODULES.add(rotatedDeepslate = new RotatedDeepslate());

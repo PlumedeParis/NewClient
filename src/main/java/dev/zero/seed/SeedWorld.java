@@ -28,6 +28,7 @@ import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+import net.minecraft.world.level.levelgen.feature.MonsterRoomFeature;
 import net.minecraft.world.level.levelgen.feature.OreFeature;
 import net.minecraft.world.level.levelgen.feature.ScatteredOreFeature;
 import net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration;
@@ -50,13 +51,23 @@ public final class SeedWorld {
 	/** One ore feature, in the exact order vanilla decorates a chunk. */
 	record OreTask(PlacedFeature feature, int step, int index, Set<Block> ores) {}
 
+	/** One placed feature that is not an ore (lakes, geodes, fossils, dungeons), in vanilla decoration order. */
+	record FeatureTask(PlacedFeature feature, int step, int index, boolean dungeon) {}
+
 	final long seed;
 	final NoiseBasedChunkGenerator generator;
 	final BiomeManager biomeManager;
+	final BiomeSource biomeSource;
+	final RandomState randomState;
+	final Holder<NoiseGeneratorSettings> settings;
+	/** Every non-ore feature of the steps up to "underground structures": they shape the terrain dungeons and mineshafts are built in. */
+	final List<FeatureTask> decorTasks = new ArrayList<>();
 	final List<OreTask> tasks = new ArrayList<>();
 	/** Every ore block the simulated features can place, mapped to the stone it replaced. */
 	final Map<Block, Block> oreBase = new IdentityHashMap<>();
 	final Set<Block> allOres;
+
+	static synchronized HolderLookup.Provider lookupProvider() { return lookup(); }
 
 	private static synchronized HolderLookup.Provider lookup() {
 		if (lookup == null) lookup = VanillaRegistries.createLookup();
@@ -76,7 +87,10 @@ public final class SeedWorld {
 		Holder<NoiseGeneratorSettings> settings = l.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(settingsKey);
 		BiomeSource biomeSource = MultiNoiseBiomeSource.createFromPreset(params);
 		this.generator = new NoiseBasedChunkGenerator(biomeSource, settings);
+		this.biomeSource = biomeSource;
+		this.settings = settings;
 		RandomState randomState = RandomState.create(settings.value(), l.lookupOrThrow(Registries.NOISE), seed);
+		this.randomState = randomState;
 		Climate.Sampler sampler = randomState.sampler();
 		int minQ = minY >> 2, maxQ = (minY + height - 1) >> 2;
 		this.biomeManager = new BiomeManager((qx, qy, qz) -> biomeSource.getNoiseBiome(qx, Mth.clamp(qy, minQ, maxQ), qz, sampler), BiomeManager.obfuscateSeed(seed));
@@ -90,7 +104,10 @@ public final class SeedWorld {
 			for (int index = 0; index < features.size(); index++) {
 				PlacedFeature pf = features.get(index);
 				ConfiguredFeature<?, ?> cf = pf.feature().value();
-				if (!(cf.feature() instanceof OreFeature || cf.feature() instanceof ScatteredOreFeature)) continue;
+				boolean ore = cf.feature() instanceof OreFeature || cf.feature() instanceof ScatteredOreFeature;
+				if (!ore && step <= net.minecraft.world.level.levelgen.GenerationStep.Decoration.UNDERGROUND_STRUCTURES.ordinal())
+					decorTasks.add(new FeatureTask(pf, step, index, cf.feature() instanceof MonsterRoomFeature));
+				if (!ore) continue;
 				if (!(cf.config() instanceof OreConfiguration oc)) continue;
 				Set<Block> placed = new HashSet<>();
 				for (OreConfiguration.TargetBlockState t : oc.targetStates) {
